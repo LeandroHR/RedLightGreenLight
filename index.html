@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Red/Green — Minimal</title>
+  <style>
+    :root{
+      --gap: 12px;
+      --bg: #07070a;
+      --control-bg: rgba(255,255,255,0.03);
+      --control-radius: 12px;
+      --min-duration-s: 2.5;
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      background:var(--bg);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #fff;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    .app {
+      width:100%;
+      max-width:900px;
+      display:flex;
+      flex-direction:column;
+      gap:var(--gap);
+      align-items:center;
+      padding: 12px;
+      box-sizing:border-box;
+    }
+
+    /* Color area: adapt height to viewport */
+    #stateBox {
+      width: 100%;
+      height: calc(min(80vh, 720px));
+      border-radius: 18px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+      transition: background 240ms ease;
+      user-select:none;
+      -webkit-user-select:none;
+      display:block;
+      touch-action: manipulation;
+    }
+
+    .controls {
+      width:100%;
+      display:flex;
+      gap:var(--gap);
+      align-items:center;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      margin-top: 4px;
+    }
+
+    .field {
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      min-width: 130px;
+      flex:1 1 45%;
+    }
+
+    .field label {
+      font-size: 14px;
+      color: #cfe3d7;
+      user-select:none;
+    }
+
+    .field input[type="number"] {
+      width:100%;
+      padding:12px;
+      border-radius: var(--control-radius);
+      border:none;
+      outline:none;
+      background: var(--control-bg);
+      color: #fff;
+      font-size:16px;
+      box-sizing:border-box;
+      -moz-appearance: textfield;
+    }
+
+    /* hide spin buttons on some browsers */
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    .rightGroup {
+      display:flex;
+      gap:10px;
+      align-items:center;
+      flex: 0 0 auto;
+    }
+
+    .btn {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+      color: #fff;
+      font-weight:600;
+      border: none;
+      min-width: 72px;
+      font-size: 14px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+    }
+
+    .progressWrap {
+      width:100%;
+      height:12px;
+      background: rgba(255,255,255,0.04);
+      border-radius:999px;
+      overflow:hidden;
+      margin-top:8px;
+      opacity:0;
+      transition:opacity 180ms linear;
+    }
+    .progressWrap.show { opacity: 1; }
+    .progress {
+      height:100%;
+      width:100%;
+      transform-origin:left center;
+      transform: scaleX(1);
+      transition: transform 90ms linear;
+      background: linear-gradient(90deg, rgba(255,255,255,0.16), rgba(255,255,255,0.06));
+    }
+    .progress.red { background: linear-gradient(90deg, rgba(255,200,200,0.95), rgba(255,80,80,0.9)); }
+    .progress.green { background: linear-gradient(90deg, rgba(200,255,200,0.95), rgba(80,255,80,0.9)); }
+
+    .checkboxRow {
+      display:flex;
+      gap:10px;
+      align-items:center;
+      color:#cfe3d7;
+      font-size:14px;
+    }
+
+    /* Compact layout on small screens */
+    @media (max-width:460px){
+      .controls { gap:10px; }
+      .field { flex-basis: 100%; }
+      .rightGroup { width:100%; justify-content:space-between; }
+      .btn { width:48%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" role="application" aria-label="Red Green minimal">
+    <div id="stateBox" aria-hidden="false" tabindex="0"></div>
+
+    <div class="progressWrap" id="progressWrap" aria-hidden="true">
+      <div id="progressBar" class="progress"></div>
+    </div>
+
+    <div class="controls" aria-hidden="false">
+      <div class="field">
+        <label for="maxGreen">Max green (s)</label>
+        <input id="maxGreen" type="number" step="0.1" min="2.5" value="7.5" inputmode="decimal" />
+      </div>
+
+      <div class="field">
+        <label for="maxRed">Max red (s)</label>
+        <input id="maxRed" type="number" step="0.1" min="2.5" value="7.5" inputmode="decimal" />
+      </div>
+
+      <div class="rightGroup" aria-hidden="false">
+        <button id="fsBtn" class="btn" type="button">Full screen</button>
+        <button id="resetBtn" class="btn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="checkboxRow">
+      <input id="showProgress" type="checkbox" checked />
+      <label for="showProgress">Show progress bar</label>
+    </div>
+  </main>
+
+  <script>
+    const MIN_DURATION_MS = 2500;
+    const box = document.getElementById('stateBox');
+    const progressWrap = document.getElementById('progressWrap');
+    const progressBar = document.getElementById('progressBar');
+    const maxGreenInput = document.getElementById('maxGreen');
+    const maxRedInput = document.getElementById('maxRed');
+    const fsBtn = document.getElementById('fsBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const showProgressCheckbox = document.getElementById('showProgress');
+
+    // restore checkbox preference if available
+    try {
+      const saved = localStorage.getItem('rg_showProgress');
+      if (saved !== null) showProgressCheckbox.checked = saved === '1';
+    } catch(e){/* ignore storage errors */}
+
+    let isGreen = null;
+    let cycleTimeoutId = null;
+    let rafId = null;
+    let cycleStart = 0;
+    let cycleDuration = 0;
+
+    function clampInput(input) {
+      let v = parseFloat(input.value);
+      if (!isFinite(v) || v <= 0) v = 7.5;
+      if (v < (MIN_DURATION_MS/1000)) v = (MIN_DURATION_MS/1000);
+      input.value = Math.round(v*10)/10;
+      return v * 1000;
+    }
+
+    function readMaxForState(green) {
+      return clampInput(green ? maxGreenInput : maxRedInput);
+    }
+
+    function pickRandomDurationForCurrentState() {
+      const maxMs = readMaxForState(isGreen);
+      if (maxMs <= MIN_DURATION_MS) return MIN_DURATION_MS;
+      return MIN_DURATION_MS + Math.random() * (maxMs - MIN_DURATION_MS);
+    }
+
+    function renderBox() {
+      box.textContent = '';
+      if (isGreen) {
+        box.style.background = "linear-gradient(180deg,#10c881,#058b53)";
+        progressBar.classList.remove('red');
+        progressBar.classList.add('green');
+        box.setAttribute('aria-label', 'Green');
+      } else {
+        box.style.background = "linear-gradient(180deg,#ff5b5b,#b91c1c)";
+        progressBar.classList.remove('green');
+        progressBar.classList.add('red');
+        box.setAttribute('aria-label', 'Red');
+      }
+      // show/hide progress area according to checkbox (when not in the "show window" it'll still be toggled by progressLoop)
+      if (!showProgressCheckbox.checked) {
+        progressWrap.style.display = 'none';
+      } else {
+        progressWrap.style.display = '';
+      }
+    }
+
+    function startCycle() {
+      isGreen = !isGreen;
+      renderBox();
+
+      cycleDuration = pickRandomDurationForCurrentState();
+      cycleStart = performance.now();
+
+      if (cycleTimeoutId) { clearTimeout(cycleTimeoutId); cycleTimeoutId = null; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+
+      cycleTimeoutId = setTimeout(() => startCycle(), cycleDuration);
+      rafId = requestAnimationFrame(progressLoop);
+    }
+
+    function progressLoop(now) {
+      if (typeof now !== 'number') now = performance.now();
+      const elapsed = now - cycleStart;
+      const remaining = cycleDuration - elapsed;
+
+      if (remaining <= MIN_DURATION_MS && showProgressCheckbox.checked) {
+        if (!progressWrap.classList.contains('show')) progressWrap.classList.add('show');
+        progressWrap.setAttribute('aria-hidden', 'false');
+
+        const pct = Math.max(0, Math.min(1, remaining / MIN_DURATION_MS));
+        progressBar.style.transform = `scaleX(${pct})`;
+      } else {
+        if (progressWrap.classList.contains('show')) progressWrap.classList.remove('show');
+        progressWrap.setAttribute('aria-hidden', 'true');
+        progressBar.style.transform = `scaleX(1)`;
+      }
+
+      if (remaining > 0) {
+        rafId = requestAnimationFrame(progressLoop);
+      } else {
+        rafId = null;
+      }
+    }
+
+    function restartPreserveState() {
+      if (cycleTimeoutId) clearTimeout(cycleTimeoutId);
+      if (rafId) cancelAnimationFrame(rafId);
+      isGreen = !isGreen;
+      startCycle();
+    }
+
+    maxGreenInput.addEventListener('change', restartPreserveState);
+    maxRedInput.addEventListener('change', restartPreserveState);
+
+    // persist checkbox
+    showProgressCheckbox.addEventListener('change', () => {
+      try {
+        localStorage.setItem('rg_showProgress', showProgressCheckbox.checked ? '1' : '0');
+      } catch(e){}
+      // immediately apply (renderBox will hide progressWrap if needed)
+      renderBox();
+    });
+
+    // Fullscreen button
+    fsBtn.addEventListener('click', async () => {
+      if (!document.fullscreenElement) {
+        try {
+          await document.documentElement.requestFullscreen();
+          fsBtn.textContent = 'Exit';
+        } catch (e) {}
+      } else {
+        await document.exitFullscreen();
+        fsBtn.textContent = 'Full screen';
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      maxGreenInput.value = "7.5";
+      maxRedInput.value = "7.5";
+      restartPreserveState();
+    });
+
+    box.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(()=>{});
+        fsBtn.textContent = 'Exit';
+      }
+    });
+
+    window.addEventListener('load', () => {
+      isGreen = false;
+      startCycle();
+      renderBox();
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (cycleTimeoutId) clearTimeout(cycleTimeoutId);
+      if (rafId) cancelAnimationFrame(rafId);
+    });
+  </script>
+</body>
+</html>
